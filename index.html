@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Left Handed Population</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #000;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    #wrap {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    #cvs {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ── Label ── */
+    #label {
+      position: absolute;
+      bottom: 64px;
+      left: 0; right: 0;
+      text-align: center;
+      pointer-events: none;
+      padding: 0 24px;
+      opacity: 0;
+    }
+
+    #stat-text {
+      font-size: clamp(52px, 12vw, 96px);
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -2px;
+      line-height: 1;
+      -webkit-text-stroke: 1px rgba(255,255,255,0.1);
+    }
+
+    #stat-line {
+      display: block;
+      height: 3px;
+      border-radius: 2px;
+      background: #e03030;
+      margin: 8px auto 0;
+      width: 0;
+      transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #desc-text {
+      display: inline-block;
+      margin-top: 14px;
+      font-size: clamp(11px, 2vw, 15px);
+      font-weight: 400;
+      color: rgba(255,255,255,0.55);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      background: rgba(255,255,255,0.07);
+      border: 0.5px solid rgba(255,255,255,0.12);
+      border-radius: 100px;
+      padding: 7px 20px;
+    }
+
+    /* ── Pips ── */
+    #progress {
+      position: absolute;
+      bottom: 26px;
+      left: 0; right: 0;
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .pip {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      transition: background 0.4s, transform 0.3s;
+    }
+    .pip.active {
+      background: #e03030;
+      transform: scale(1.5);
+    }
+
+    /* ── Tap hint ── */
+    #hint {
+      position: absolute;
+      bottom: 46px;
+      right: 28px;
+      font-size: 10px;
+      color: rgba(255,255,255,0.22);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      pointer-events: none;
+      transition: opacity 1.5s;
+    }
+
+    /* ── Animations ── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .label-in {
+      animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="cvs"></canvas>
+
+    <div id="label">
+      <div id="stat-text"></div>
+      <span id="stat-line"></span>
+      <div id="desc-text"></div>
+    </div>
+
+    <div id="progress"></div>
+    <div id="hint">tap to advance</div>
+  </div>
+
+  <script>
+  (function () {
+
+    const STAGES = [
+      { red: 11, stat: '~11%', desc: 'of the population is left handed' },
+      { red: 30, stat: '30%',  desc: 'of US Presidents were left handed' },
+      { red: 28, stat: '28%',  desc: 'of professional tennis players are left handed' },
+      { red: 20, stat: '20%',  desc: 'of political leaders have been left handed' },
+      { red: 18, stat: '18%',  desc: 'of painters were left handed' },
+      { red: 15, stat: '15%',  desc: 'of architects are left handed' },
+    ];
+
+    const COLS       = 10;
+    const ROWS       = 10;
+    const BREATH_MS  = 6500;
+    const FADE_MS    = 550;
+
+    /* ─── Perlin noise ─── */
+    class Grad {
+      constructor(x,y,z){this.x=x;this.y=y;this.z=z;}
+      dot2(x,y){return this.x*x+this.y*y;}
+    }
+    const grad3=[new Grad(1,1,0),new Grad(-1,1,0),new Grad(1,-1,0),new Grad(-1,-1,0),new Grad(1,0,1),new Grad(-1,0,1),new Grad(1,0,-1),new Grad(-1,0,-1),new Grad(0,1,1),new Grad(0,-1,1),new Grad(0,1,-1),new Grad(0,-1,-1)];
+    const p=[151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,69,142,8,99,37,240,21,10,23,190,6,148,247,120,234,75,0,26,197,62,94,252,219,203,117,35,11,32,57,177,33,88,237,149,56,87,174,20,125,136,171,168,68,175,74,165,71,134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,230,220,105,92,41,55,46,245,40,244,102,143,54,65,25,63,161,1,216,80,73,209,76,132,187,208,89,18,169,200,196,135,130,116,188,159,86,164,100,109,198,173,186,3,64,52,217,226,250,124,123,5,202,38,147,118,126,255,82,85,212,207,206,59,227,47,16,58,17,182,189,28,42,223,183,170,213,119,248,152,2,44,154,163,70,221,153,101,155,167,43,172,9,129,22,39,253,19,98,108,110,79,113,224,232,178,185,112,104,218,246,97,228,251,34,242,193,238,210,144,12,191,179,162,241,81,51,145,235,249,14,239,107,49,192,214,31,181,199,106,157,184,84,204,176,115,121,50,45,127,4,150,254,138,236,205,93,222,114,67,29,24,72,243,141,128,195,78,66,215,61,156,180];
+    const perm=new Array(512),gradP=new Array(512);
+    function seedNoise(s){if(s>0&&s<1)s*=65536;s=Math.floor(s);if(s<256)s|=s<<8;for(let i=0;i<256;i++){const v=(i&1)?p[i]^(s&255):p[i]^((s>>8)&255);perm[i]=perm[i+256]=v;gradP[i]=gradP[i+256]=grad3[v%12];}}
+    function fade(t){return t*t*t*(t*(t*6-15)+10);}
+    function lerp(a,b,t){return(1-t)*a+t*b;}
+    function perlin2(x,y){let X=Math.floor(x),Y=Math.floor(y);x-=X;y-=Y;X&=255;Y&=255;const n00=gradP[X+perm[Y]].dot2(x,y),n01=gradP[X+perm[Y+1]].dot2(x,y-1),n10=gradP[X+1+perm[Y]].dot2(x-1,y),n11=gradP[X+1+perm[Y+1]].dot2(x-1,y-1),u=fade(x);return lerp(lerp(n00,n10,u),lerp(n01,n11,u),fade(y));}
+    seedNoise(42);
+
+    /* ─── Canvas ─── */
+    const cvs     = document.getElementById('cvs');
+    const ctx     = cvs.getContext('2d');
+    const labelEl = document.getElementById('label');
+    const statEl  = document.getElementById('stat-text');
+    const descEl  = document.getElementById('desc-text');
+    const lineEl  = document.getElementById('stat-line');
+    const hintEl  = document.getElementById('hint');
+    let W, H, dpr;
+
+    function resize() {
+      dpr = window.devicePixelRatio || 1;
+      W   = cvs.offsetWidth;
+      H   = cvs.offsetHeight;
+      cvs.width  = W * dpr;
+      cvs.height = H * dpr;
+      ctx.scale(dpr, dpr);
+      buildGrid();
+    }
+
+    /* ─── Dots ─── */
+    let dots = [];
+
+    function buildGrid() {
+      dots = [];
+      const padX  = Math.max(16, W * 0.04);
+      const padY  = Math.max(16, H * 0.04);
+      const gridH = H - padY * 2 - 120;
+      const cellW = (W - padX * 2) / COLS;
+      const cellH = gridH / ROWS;
+      const r     = Math.min(cellW, cellH) * 0.36;
+
+      for (let row = 0; row < ROWS; row++) {
+        for (let col = 0; col < COLS; col++) {
+          const cx    = padX + cellW * col + cellW / 2;
+          const cy    = padY + cellH * row + cellH / 2;
+          const noise = perlin2(cx / 300, cy / 300);
+          dots.push({ x: cx, y: cy, r, noise, isRed: false });
+        }
+      }
+      assignColors(currentStage);
+    }
+
+    function assignColors(idx) {
+      const redCount = STAGES[idx].red;
+      const sorted   = dots.map((d,i) => ({i, noise: d.noise}))
+                           .sort((a,b) => b.noise - a.noise);
+      dots.forEach(d => d.isRed = false);
+      for (let k = 0; k < redCount; k++) dots[sorted[k].i].isRed = true;
+    }
+
+    /* ─── Color helpers ─── */
+    const RED = [224, 48,  48 ];
+    const WHT = [255, 255, 255];
+    function lerpColor(c0,c1,t){return`rgb(${Math.round(c0[0]+t*(c1[0]-c0[0]))},${Math.round(c0[1]+t*(c1[1]-c0[1]))},${Math.round(c0[2]+t*(c1[2]-c0[2]))})`;}
+    function sinInOut(t){return-(Math.cos(Math.PI*t)-1)/2;}
+
+    /* ─── State ─── */
+    let currentStage  = 0;
+    let stageStart    = null;
+    let transitioning = false;
+    let hintDismissed = false;
+
+    /* ─── Label ─── */
+    function showLabel(idx) {
+      const s   = STAGES[idx];
+      const pct = parseFloat(s.stat) || 11;
+
+      statEl.textContent = s.stat;
+      descEl.textContent = s.desc;
+
+      lineEl.style.transition = 'none';
+      lineEl.style.width = '0px';
+
+      labelEl.style.opacity = '1';
+      labelEl.classList.remove('label-in');
+      void labelEl.offsetWidth;
+      labelEl.classList.add('label-in');
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          lineEl.style.transition = 'width 0.9s cubic-bezier(0.22, 1, 0.36, 1)';
+          lineEl.style.width = Math.round(pct * 2.6) + 'px';
+        });
+      });
+    }
+
+    /* ─── Pips ─── */
+    function buildPips() {
+      const container = document.getElementById('progress');
+      container.innerHTML = '';
+      STAGES.forEach((_, i) => {
+        const pip = document.createElement('div');
+        pip.className = 'pip' + (i === 0 ? ' active' : '');
+        pip.id = 'pip-' + i;
+        container.appendChild(pip);
+      });
+    }
+
+    function updatePips(idx) {
+      document.querySelectorAll('.pip').forEach((p,i) => p.classList.toggle('active', i === idx));
+    }
+
+    /* ─── Advance ─── */
+    function advance() {
+      if (transitioning) return;
+      transitioning = true;
+
+      if (!hintDismissed) {
+        hintEl.style.opacity = '0';
+        hintDismissed = true;
+      }
+
+      labelEl.style.transition = 'opacity ' + FADE_MS + 'ms ease';
+      labelEl.style.opacity    = '0';
+
+      setTimeout(() => {
+        currentStage  = (currentStage + 1) % STAGES.length;
+        stageStart    = null;
+        assignColors(currentStage);
+        updatePips(currentStage);
+        showLabel(currentStage);
+        transitioning = false;
+      }, FADE_MS);
+    }
+
+    /* ─── Input ─── */
+    const wrap = document.getElementById('wrap');
+
+    let lastTouch = 0;
+    wrap.addEventListener('touchstart', e => {
+      e.preventDefault();
+      const now = Date.now();
+      if (now - lastTouch < 300) return;
+      lastTouch = now;
+      advance();
+    }, { passive: false });
+
+    wrap.addEventListener('click', () => advance());
+
+    /* ─── Render loop ─── */
+    function frame(ts) {
+      if (!stageStart) stageStart = ts;
+      const elapsed = ts - stageStart;
+      const breathT = elapsed % BREATH_MS;
+      const half    = BREATH_MS / 2;
+
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+
+      for (const d of dots) {
+        const delay = (d.noise - 1) * BREATH_MS;
+        const t     = ((breathT - delay) % BREATH_MS + BREATH_MS) % BREATH_MS;
+        const minR  = d.r * 0.18;
+        let scale;
+
+        if (t < half) {
+          scale = 1 - sinInOut(t / half) * (1 - minR / d.r);
+        } else {
+          scale = minR / d.r + sinInOut((t - half) / half) * (1 - minR / d.r);
+        }
+
+        const baseColor = d.isRed ? RED : WHT;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r * scale, 0, Math.PI * 2);
+        ctx.fillStyle = lerpColor([0,0,0], baseColor, Math.min(scale * 1.5, 1));
+        ctx.fill();
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    /* ─── Init ─── */
+    window.addEventListener('resize', resize);
+    resize();
+    buildPips();
+    showLabel(0);
+    requestAnimationFrame(ts => { stageStart = ts; frame(ts); });
+
+  })();
+  </script>
+</body>
+</html>
